@@ -17,18 +17,18 @@ export const fetchUser = createAsyncThunk("user/fetchUser", async (token) => {
 // Mettre à jour l’utilisateur
 export const updateUser = createAsyncThunk(
   "user/update",
-  async ({ userData, token }) => {
-    const { data } = await api.post("/api/user/update", userData, {
+  async ({ userData, token }, { rejectWithValue }) => {
+    const { data } = await api.put("/api/users/update-profile", userData, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
     if (data.success) {
       toast.success(data.message);
-      return data.user;
-    } else {
-      toast.error(data.message);
-      return null;
+      return data.data?.user || data.user;
     }
+
+    toast.error(data.message || "Impossible de mettre a jour le profil");
+    return rejectWithValue(data);
   }
 );
 
@@ -61,8 +61,10 @@ const userSlice = createSlice({
       .addCase(fetchUser.fulfilled, (state, action) => {
         state.value = action.payload;
       })
-      .addCase(updateUser.fulfilled, (state, action) => { 
-        state.value = action.payload;
+      .addCase(updateUser.fulfilled, (state, action) => {
+        if (action.payload) {
+          state.value = action.payload;
+        }
       });
   },
 });

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Loading from '../components/Loading'
 import UserProfileInfo from '../components/UserProfileInfo'
 import PostCard from '../components/PostCard'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion as Motion, AnimatePresence } from 'framer-motion'
 import ProfilModal from '../components/ProfilModal'
 import { useAuth } from '@clerk/clerk-react'
 import { useSelector } from 'react-redux'
@@ -21,15 +21,15 @@ const Profil = () => {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
   const tabRefs = useRef({})
+  const effectiveProfileId = selectedProfileId || currentUser?._id
+  const isOwnProfile = Boolean(currentUser?._id && effectiveProfileId === currentUser._id)
 
-  const fetchUser = async () => {
+  const fetchUser = useCallback(async () => {
     setIsLoading(true)
     setError(null)
     const token = await getToken()
 
     try {
-      const effectiveProfileId = selectedProfileId || currentUser?._id
-
       if (!effectiveProfileId) {
         if (!currentUser) {
           setIsLoading(false)
@@ -60,7 +60,7 @@ const Profil = () => {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [currentUser, effectiveProfileId, getToken])
 
   useEffect(() => {
     if (!selectedProfileId && !currentUser) {
@@ -68,7 +68,7 @@ const Profil = () => {
     }
 
     fetchUser()
-  }, [selectedProfileId, currentUser])
+  }, [selectedProfileId, currentUser, fetchUser])
 
   useEffect(() => {
     if (tabRefs.current[activeTab]) {
@@ -110,15 +110,15 @@ const Profil = () => {
       <div className="mx-auto max-w-3xl">
         <div className="overflow-hidden rounded-2xl bg-white shadow">
           <div className="h-40 bg-gradient-to-r from-indigo-200 via-purple-200 to-pink-200 md:h-56">
-            {user.cover_photo && (
-              <img src={user.cover_photo} alt="" className="h-full w-full object-cover" />
+            {(user.coverPicture || user.cover_photo) && (
+              <img src={user.coverPicture || user.cover_photo} alt="" className="h-full w-full object-cover" />
             )}
           </div>
 
           <UserProfileInfo
             user={user}
             posts={posts}
-            profileId={selectedProfileId}
+            isOwnProfile={isOwnProfile}
             setShowEdit={setShowEdit}
           />
         </div>
@@ -126,7 +126,7 @@ const Profil = () => {
         <div className="mt-6">
           <div className="relative mx-auto flex max-w-md justify-around rounded-2xl bg-white p-1 shadow">
             {['posts', 'media', 'likes'].map((tab) => (
-              <motion.button
+              <Motion.button
                 key={tab}
                 ref={(el) => (tabRefs.current[tab] = el)}
                 onClick={() => setActiveTab(tab)}
@@ -138,10 +138,10 @@ const Profil = () => {
                 transition={{ type: 'spring', stiffness: 300, damping: 20 }}
               >
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
-              </motion.button>
+              </Motion.button>
             ))}
 
-            <motion.span
+            <Motion.span
               layout
               transition={{ type: 'spring', stiffness: 500, damping: 30 }}
               className="absolute bottom-0 h-0.5 bg-blue-500"
@@ -151,7 +151,7 @@ const Profil = () => {
 
           <AnimatePresence mode="wait">
             {activeTab === 'posts' && (
-              <motion.div
+              <Motion.div
                 key="posts"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -162,11 +162,11 @@ const Profil = () => {
                 {posts.map((post) => (
                   <PostCard key={post._id || post.id} post={post} />
                 ))}
-              </motion.div>
+              </Motion.div>
             )}
 
             {activeTab === 'media' && (
-              <motion.div
+              <Motion.div
                 key="media"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -201,11 +201,11 @@ const Profil = () => {
                 ) : (
                   <p className="col-span-full text-center text-gray-500">Aucun media disponible.</p>
                 )}
-              </motion.div>
+              </Motion.div>
             )}
 
             {activeTab === 'likes' && (
-              <motion.div
+              <Motion.div
                 key="likes"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -214,13 +214,20 @@ const Profil = () => {
                 className="mt-6 text-center text-gray-500"
               >
                 Aucun like disponible.
-              </motion.div>
+              </Motion.div>
             )}
           </AnimatePresence>
         </div>
       </div>
 
-      <AnimatePresence>{showEdit && <ProfilModal setShowEdit={setShowEdit} />}</AnimatePresence>
+      <AnimatePresence>
+        {showEdit && (
+          <ProfilModal
+            setShowEdit={setShowEdit}
+            onProfileUpdated={(updatedUser) => setUser(updatedUser)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   ) : null
 }

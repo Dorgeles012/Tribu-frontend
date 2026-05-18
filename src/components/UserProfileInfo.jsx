@@ -1,13 +1,16 @@
 import { Calendar, MapPin, PenBox, Verified } from 'lucide-react'
+import sampleProfile from '../assets/sample_profile.jpg'
 
-const UserProfileInfo = ({ user, posts, profileId, setShowEdit }) => {
+const UserProfileInfo = ({ user, posts, isOwnProfile, setShowEdit }) => {
+  const profilePicture = user?.profilePicture || user?.profile_picture || user?.image || sampleProfile
+
   return (
     <div className="relative py-4 px-6 md:px-8 bg-white ">
       <div className="flex flex-col md:flex-row items-start gap-5">
         
         {/* Avatar */}
         <div className="w-32 h-32 border-4 border-white shadow-lg absolute -top-16 rounded-full overflow-hidden">
-          <img src={user?.profile_picture || ""} alt={user?.full_name || "User"} className="w-full h-full object-cover" />
+          <img src={profilePicture} alt={user?.full_name || "User"} className="w-full h-full object-cover" />
         </div>
 
         {/* Infos utilisateur */}
@@ -24,7 +27,7 @@ const UserProfileInfo = ({ user, posts, profileId, setShowEdit }) => {
             </div>
 
             {/* Bouton Modifier le profil */}
-            {!profileId && (
+            {isOwnProfile && (
               <button onClick={() => setShowEdit(true)} className='flex items-center gap-2 border border-gray-300 hover:bg-gray-50
               px-2 py-2 rounded-lg font-medium transition-colors mt-4 md:mt-0 cursor-pointer' >
                 <PenBox className='h-4 w-4' />

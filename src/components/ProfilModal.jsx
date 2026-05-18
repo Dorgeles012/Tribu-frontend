@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Pencil, Trash2, Loader2 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion as Motion } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { updateUser } from '../features/user/userSlice';
+import sampleProfile from '../assets/sample_profile.jpg';
 
-const ProfilModal = ({ setShowEdit }) => {
+const ProfilModal = ({ setShowEdit, onProfileUpdated }) => {
   const { user: clerkUser } = useUser();
   const { getToken } = useAuth();
   const dispatch = useDispatch();
@@ -24,6 +25,8 @@ const ProfilModal = ({ setShowEdit }) => {
     full_name: '',
   });
   const [removeCover, setRemoveCover] = useState(false);
+  const [profilePreview, setProfilePreview] = useState('');
+  const [coverPreview, setCoverPreview] = useState('');
 
   useEffect(() => {
     if (currentUser) {
@@ -62,16 +65,47 @@ const ProfilModal = ({ setShowEdit }) => {
     }));
   }, [editForm.first_name, editForm.last_name]);
 
+  useEffect(() => {
+    if (!(editForm.profile_picture instanceof File)) {
+      setProfilePreview('');
+      return undefined;
+    }
+
+    const previewUrl = URL.createObjectURL(editForm.profile_picture);
+    setProfilePreview(previewUrl);
+
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [editForm.profile_picture]);
+
+  useEffect(() => {
+    if (!(editForm.cover_photo instanceof File)) {
+      setCoverPreview('');
+      return undefined;
+    }
+
+    const previewUrl = URL.createObjectURL(editForm.cover_photo);
+    setCoverPreview(previewUrl);
+
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [editForm.cover_photo]);
+
   const getProfileImage = () =>
-    editForm.profile_picture instanceof File
-      ? URL.createObjectURL(editForm.profile_picture)
-      : currentUser?.profile_picture || clerkUser?.imageUrl || '/default-avatar.png';
+    profilePreview ||
+    currentUser?.profilePicture ||
+    currentUser?.profile_picture ||
+    currentUser?.image ||
+    clerkUser?.imageUrl ||
+    sampleProfile;
 
   const getCoverImage = () => {
     if (removeCover) return '';
-    return editForm.cover_photo instanceof File
-      ? URL.createObjectURL(editForm.cover_photo)
-      : currentUser?.cover_photo || clerkUser?.unsafeMetadata?.cover_photo || '';
+    return (
+      coverPreview ||
+      currentUser?.coverPicture ||
+      currentUser?.cover_photo ||
+      clerkUser?.unsafeMetadata?.cover_photo ||
+      ''
+    );
   };
 
   const handleImageChange = (field, e) => {
@@ -97,7 +131,8 @@ const ProfilModal = ({ setShowEdit }) => {
 
   const handleRemoveCover = () => {
     const hasCover = Boolean(
-      currentUser?.cover_photo ||
+      currentUser?.coverPicture ||
+        currentUser?.cover_photo ||
         clerkUser?.unsafeMetadata?.cover_photo ||
         editForm.cover_photo instanceof File
     );
@@ -154,17 +189,21 @@ const ProfilModal = ({ setShowEdit }) => {
       userData.append('bio', bio);
       userData.append('location', location);
 
-      if (profile_picture) userData.append('profile', profile_picture);
-      if (cover_photo && !removeCover) userData.append('cover', cover_photo);
+      if (profile_picture) userData.append('profilePicture', profile_picture);
+      if (cover_photo && !removeCover) userData.append('coverPicture', cover_photo);
       userData.append('remove_cover', String(removeCover));
 
       const token = await getToken();
-      await dispatch(updateUser({ userData, token })).unwrap();
-      setShowEdit(false);
+      const updatedUser = await dispatch(updateUser({ userData, token })).unwrap();
+      if (updatedUser) {
+        onProfileUpdated?.(updatedUser);
+        setShowEdit(false);
+      }
     } catch (error) {
       console.error(error);
       toast.error(
         error.response?.data?.message ||
+          error.payload?.message ||
           error.message ||
           'Erreur lors de la mise a jour du profil'
       );
@@ -174,14 +213,14 @@ const ProfilModal = ({ setShowEdit }) => {
   };
 
   return (
-    <motion.div
+    <Motion.div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={handleBackdropClick}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
     >
-      <motion.div
+      <Motion.div
         className="relative mx-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white shadow-lg"
         initial={{ scale: 0.85, opacity: 0, y: 30 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -375,8 +414,8 @@ const ProfilModal = ({ setShowEdit }) => {
             </div>
           </form>
         </div>
-      </motion.div>
-    </motion.div>
+      </Motion.div>
+    </Motion.div>
   );
 };
 
