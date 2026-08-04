@@ -3,13 +3,17 @@ import { io } from "socket.io-client";
 let socketInstance = null;
 
 const getSocketUrl = () => {
-  const baseUrl = import.meta.env.VITE_BASEURL || "";
+  const configuredUrl = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BASEURL || "";
 
-  if (!baseUrl) {
-    return undefined;
+  if (configuredUrl) {
+    return configuredUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
   }
 
-  return baseUrl.replace(/\/api\/?$/, "");
+  if (typeof window !== "undefined" && window.location.hostname === "localhost") {
+    return "http://localhost:5000";
+  }
+
+  return undefined;
 };
 
 export const connectRealtime = (userId) => {
