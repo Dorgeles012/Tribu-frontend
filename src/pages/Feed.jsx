@@ -7,6 +7,7 @@ import RecentMessages from "../components/RecentMessages";
 import { useAuth } from "@clerk/clerk-react";
 import toast from "react-hot-toast";
 import api from "../api/axios.js";
+import NotificationsBell from "../components/NotificationsBell.jsx";
 
 const Feed = () => {
   const { getToken } = useAuth();
@@ -66,8 +67,11 @@ const Feed = () => {
         </div>
       </div>
 
-      {/* Barre latérale droite */}
+{/* Barre latérale droite */}
       <div className="max-xl:hidden sticky top-0 space-y-4">
+        {/* Notification (cloche existante rendue fonctionnelle) */}
+        <NotificationsBell />
+
         {/* Bloc sponsor */}
         <div className="max-w-xs bg-white text-xs p-4 rounded-md inline-flex flex-col gap-2 shadow">
           <h1 className="text-slate-800 font-semibold">Sponsor</h1>
