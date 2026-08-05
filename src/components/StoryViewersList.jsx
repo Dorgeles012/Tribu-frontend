@@ -55,23 +55,24 @@ const StoryViewersList = ({ story, setShowViewers }) => {
 
         {/* Liste des viewers */}
         <div className="flex-1 overflow-y-auto no-scrollbar">
-          {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+{loading ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-500">
+              <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3" />
+              <p className="text-sm">Chargement des vues...</p>
             </div>
           ) : viewers.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
               <Eye className="w-10 h-10 mb-3" />
               <p className="text-sm">Aucune vue pour le moment</p>
             </div>
-          ) : (
+) : (
             viewers.map((viewer) => (
               <div
-                key={viewer._id}
+                key={viewer._id || viewer?.userId || Math.random()}
                 className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors"
               >
                 <img
-                  src={viewer.profile_picture || '/default-avatar.png'}
+                  src={viewer.profile_picture || viewer.image || '/default-avatar.png'}
                   alt={viewer.full_name || viewer.username || 'Utilisateur'}
                   className="w-11 h-11 rounded-full object-cover ring-2 ring-indigo-100"
                 />

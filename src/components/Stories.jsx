@@ -132,8 +132,8 @@ const Stories = () => {
               <p className='text-xs font-medium text-slate-700 text-center max-w-[68px] truncate'>
                 {user.full_name || 'Utilisateur'}
               </p>
-              <p className='text-[10px] text-slate-400 -mt-1.5'>
-                {moment(group.stories?.[0]?.createdAt).fromNow()}
+<p className='text-[10px] text-slate-400 -mt-1.5'>
+                {group.stories?.length || 0} {group.stories?.length > 1 ? 'stories' : 'story'}
               </p>
             </div>
           );
