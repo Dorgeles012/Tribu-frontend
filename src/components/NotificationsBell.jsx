@@ -1,18 +1,25 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '@clerk/clerk-react'
+import { useNavigate } from 'react-router-dom'
+import { useDispatch } from 'react-redux'
 import api from '../api/axios'
 import moment from 'moment'
 import { subscribeToAppSync } from '../services/appSync.js'
+import { getRealtimeSocket } from '../services/socket.js'
+import { openProfile } from '../features/navigation/navigationSlice.js'
+import { Bell, Trash2, CheckCheck } from 'lucide-react'
 
 const NotificationsBell = () => {
-  const { getToken } = useAuth()
+  const { getToken, userId } = useAuth()
+  const navigate = useNavigate()
+  const dispatch = useDispatch()
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     try {
       setLoading(true)
       const token = await getToken()
@@ -28,21 +35,43 @@ const NotificationsBell = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [getToken])
 
   useEffect(() => {
     fetchNotifications()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getToken])
 
-  // Rafraîchir les notifications à chaque événement app-sync (partage, commentaire, réponse)
+  // Rafraîchir les notifications à chaque événement app-sync
   useEffect(() => {
     const unsubscribe = subscribeToAppSync(() => {
       fetchNotifications()
     })
     return unsubscribe
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getToken])
+  }, [fetchNotifications])
+
+  // Abonnement temps réel aux notifications via socket
+  useEffect(() => {
+    const socket = getRealtimeSocket()
+    if (!socket) return
+
+    const handleNew = () => fetchNotifications()
+    const handleRead = () => fetchNotifications()
+    const handleReadAll = () => fetchNotifications()
+    const handleDeleted = () => fetchNotifications()
+
+    socket.on('notification:new', handleNew)
+    socket.on('notification:read', handleRead)
+    socket.on('notification:read-all', handleReadAll)
+    socket.on('notification:deleted', handleDeleted)
+
+    return () => {
+      socket.off('notification:new', handleNew)
+      socket.off('notification:read', handleRead)
+      socket.off('notification:read-all', handleReadAll)
+      socket.off('notification:deleted', handleDeleted)
+    }
+  }, [fetchNotifications])
 
   // Fermer le menu au clic extérieur
   useEffect(() => {
@@ -68,6 +97,61 @@ const NotificationsBell = () => {
     }
   }
 
+  const markRead = async (notification) => {
+    if (notification.read) return
+    try {
+      const token = await getToken()
+      await api.put(`/api/notification/${notification._id}/read`, {}, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      setNotifications((prev) =>
+        prev.map((n) =>
+          n._id === notification._id ? { ...n, read: true } : n
+        )
+      )
+      setUnreadCount((c) => Math.max(0, c - 1))
+    } catch (error) {
+      console.error('Erreur lors du marquage de la notification:', error)
+    }
+  }
+
+  const handleDelete = async (e, notificationId) => {
+    e.stopPropagation()
+    try {
+      const token = await getToken()
+      const { data } = await api.delete(`/api/notification/${notificationId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (data.success) {
+        const removed = notifications.find((n) => n._id === notificationId)
+        setNotifications((prev) => prev.filter((n) => n._id !== notificationId))
+        if (removed && !removed.read) {
+          setUnreadCount((c) => Math.max(0, c - 1))
+        }
+      }
+    } catch (error) {
+      console.error('Erreur lors de la suppression de la notification:', error)
+    }
+  }
+
+  const handleClick = (notification) => {
+    markRead(notification)
+    setOpen(false)
+
+    const actorUserId =
+      notification.actor?._id || notification.actorId || null
+
+    // Notifications liées à un profil → ouvrir le profil de l'acteur
+    if (notification.type === 'follow' && actorUserId) {
+      dispatch(openProfile(actorUserId))
+      navigate('/profil/view')
+      return
+    }
+
+    // Notifications liées à un post → naviguer vers le fil d'actualité
+    navigate('/')
+  }
+
   const handleToggle = () => {
     const nextOpen = !open
     setOpen(nextOpen)
@@ -76,30 +160,35 @@ const NotificationsBell = () => {
     }
   }
 
+  const getActorName = (notification) => {
+    return (
+      notification.actor?.full_name ||
+      notification.actor?.username ||
+      'Utilisateur'
+    )
+  }
+
+  const getActorAvatar = (notification) => {
+    return (
+      notification.actor?.profile_picture ||
+      notification.actor?.profilePicture ||
+      notification.actor?.image ||
+      '/default-avatar.png'
+    )
+  }
+
   return (
     <div className="relative" ref={containerRef}>
-      {/* Cloche (réutilisée, pas de nouvelle cloche) */}
+      {/* Cloche */}
       <div
         className="bg-white p-4 rounded-md shadow flex items-center gap-3 hover:shadow-md transition-shadow cursor-pointer"
         onClick={handleToggle}
       >
         <div className="relative">
-          <svg
-            className="w-6 h-6 text-slate-600"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-            />
-          </svg>
+          <Bell className="w-6 h-6 text-slate-600" />
           {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center">
-              {unreadCount > 9 ? '9+' : unreadCount}
+            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full min-w-4 h-4 px-1 flex items-center justify-center">
+              {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}
         </div>
@@ -114,9 +203,9 @@ const NotificationsBell = () => {
             {unreadCount > 0 && (
               <button
                 onClick={markAllRead}
-                className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                className="text-xs text-blue-600 hover:text-blue-800 font-medium inline-flex items-center gap-1"
               >
-                Tout marquer comme lu
+                <CheckCheck className="w-3 h-3" /> Tout marquer comme lu
               </button>
             )}
           </div>
@@ -137,14 +226,36 @@ const NotificationsBell = () => {
               notifications.map((notification) => (
                 <div
                   key={notification._id}
-                  className={`px-4 py-3 border-b border-gray-100 hover:bg-gray-50 ${
+                  onClick={() => handleClick(notification)}
+                  className={`px-4 py-3 border-b border-gray-100 hover:bg-gray-50 cursor-pointer flex items-start gap-3 group ${
                     !notification.read ? 'bg-blue-50/50' : ''
                   }`}
                 >
-                  <p className="text-sm text-gray-800">{notification.message}</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {moment(notification.createdAt).fromNow()}
-                  </p>
+                  <img
+                    src={getActorAvatar(notification)}
+                    alt={getActorName(notification)}
+                    className="w-9 h-9 rounded-full object-cover shrink-0"
+                    onError={(e) => { e.currentTarget.src = '/default-avatar.png' }}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm ${notification.read ? 'text-gray-700' : 'text-gray-900 font-medium'}`}>
+                      {notification.message}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {moment(notification.createdAt).fromNow()}
+                    </p>
+                  </div>
+                  {!notification.read && (
+                    <span className="mt-1.5 block w-2.5 h-2.5 bg-blue-500 rounded-full shrink-0" />
+                  )}
+                  <button
+                    onClick={(e) => handleDelete(e, notification._id)}
+                    className="hidden group-hover:flex items-center p-1 rounded-full text-gray-400 hover:text-red-500 hover:bg-red-50 shrink-0"
+                    aria-label="Supprimer la notification"
+                    title="Supprimer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               ))
             )}
